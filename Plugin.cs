@@ -1,20 +1,26 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using BepInEx;
-using BepInEx.Bootstrap;
 using BepInEx.Configuration;
+using BepInEx.Unity.IL2CPP;
+using KeyboardShortcut = BepInEx.Unity.IL2CPP.Configuration.KeyboardShortcut;
 using Comfort.Common;
 using EFT;
 using EFT.UI.Screens;
+using SPTushonka.Reflection.Il2Cpp;
 using UnityEngine;
 
 namespace BotCensus
 {
-    [BepInPlugin(PluginId, "Bot Census", "1.5.0")]
+    [BepInPlugin(PluginId, "Bot Census", "2.0.0")]
+    [BepInDependency("com.sptushonka.core")]
     [BepInDependency("com.morebotsapi.tacticaltoaster", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("com.fika.core", BepInDependency.DependencyFlags.SoftDependency)]
-    public class BotCensusPlugin : BaseUnityPlugin
+    public class BotCensusPlugin : BasePlugin
     {
+        internal static BotCensusPlugin Instance;
+
         public const string PluginId = "com.sipto.botcensus";
 
         static readonly ConfigDescription RowHelp = new ConfigDescription(
@@ -49,8 +55,11 @@ namespace BotCensus
         bool? _fika;
         GameWorld _world;
 
-        void Awake()
+        public override void Load()
         {
+            Instance = this;
+            Il2CppInjection.RegisterAll(typeof(BotCensusPlugin).Assembly, Log);
+
             _enabled = Config.Bind("1. General", "Enable", true,
                 "Toggle the on-screen bot census on or off.");
             _onlyInRaid = Config.Bind("1. General", "Only In Raid", true,
@@ -106,10 +115,11 @@ namespace BotCensus
                 new ConfigDescription("How often the raid is recounted.",
                     new AcceptableValueList<string>("5s", "10s", "15s", "30s", "1min")));
 
-            Logger.LogInfo("Bot Census loaded");
+            AddComponent<CensusBehaviour>();
+            Log.LogInfo("Bot Census loaded");
         }
 
-        void Update()
+        internal void TickUpdate()
         {
             // KeyboardShortcut.IsDown refuses to fire while any unrelated key is held, and in a raid one
             // always is (W, usually). Check the bind by hand: main key just pressed, chosen modifiers down,
@@ -207,12 +217,16 @@ namespace BotCensus
         {
             try
             {
+#if FIKA
                 return FikaSource.TryClassify(this);
+#else
+                return false;
+#endif
             }
             catch (System.Exception ex)
             {
                 _fikaFailed = true;
-                Logger.LogWarning("[Bot Census] Fika bot source unavailable, counting locally: " + ex.Message);
+                Log.LogWarning("[Bot Census] Fika bot source unavailable, counting locally: " + ex.Message);
                 return false;
             }
         }
@@ -221,7 +235,7 @@ namespace BotCensus
         {
             get
             {
-                if (_fika == null) _fika = Chainloader.PluginInfos.ContainsKey("com.fika.core");
+                if (_fika == null) _fika = IL2CPPChainloader.Instance.Plugins.ContainsKey("com.fika.core");
                 return _fika.Value;
             }
         }
@@ -247,13 +261,17 @@ namespace BotCensus
             WildSpawnType role = profile.Info.Settings.Role;
             int r = (int)role;
 
-            // (A) Custom factions register WildSpawnType integers above the vanilla ceiling (67).
-            //     Resolve these first so a Savage-side faction bot is never shadowed into another bucket.
-            //     A faction registers a role per rank, so keep the boss and his escort apart here rather
-            //     than folding both into one tally the way this used to.
-            if (r > 67)
+            // (A) Named factions that now ship in the vanilla client (Black Division, Wedge, RUAF)
+            //     and custom factions that still register WildSpawnType integers above the vanilla
+            //     ceiling (85 on EFT 1.3.5). Resolve these first so a Savage-side faction bot is
+            //     never shadowed into another bucket. A faction registers a role per rank, so keep
+            //     the boss and his escort apart here rather than folding both into one tally.
+            if (Classifier.IsNamedFaction(role) || r > Classifier.VanillaCeiling)
             {
-                Bump(MoreBotsBridge.Label(r), MoreBotsBridge.IsEscort(role));
+                bool escort = Classifier.IsNamedFaction(role)
+                    ? Classifier.IsVanillaEscort(role)
+                    : MoreBotsBridge.IsEscort(role);
+                Bump(MoreBotsBridge.Label(r), escort);
                 return;
             }
 
@@ -316,14 +334,14 @@ namespace BotCensus
 
         // A faction that fields a boss gets him and his escort on separate lines, on the same toggle the
         // vanilla bosses use — so you can see whether the man himself is still standing or you're just
-        // mopping up guards. Factions that are a flat squad (Black Division, RUAF, UNTAR) have no boss to
+        // mopping up guards. Factions that are a flat squad (RUAF, UNTAR) have no boss to
         // separate and keep their single line.
         void FactionRows()
         {
             foreach (var faction in _factions)
             {
                 FactionTally tally = faction.Value;
-                if (_splitBoss.Value && MoreBotsBridge.FactionHasBoss(faction.Key))
+                if (_splitBoss.Value && (MoreBotsBridge.FactionHasBoss(faction.Key) || Classifier.VanillaFactionHasBoss(faction.Key)))
                 {
                     if (tally.Bosses > 0) _rows.Add(new CensusRow(faction.Key, tally.Bosses, true, Icons.ForFactionBoss(faction.Key)));
                     if (tally.Escorts > 0) _rows.Add(new CensusRow(faction.Key + " Guard", tally.Escorts, true, Icons.ForFactionGuard(faction.Key)));
@@ -361,7 +379,7 @@ namespace BotCensus
             _rows.Add(new CensusRow(label, value, accent, icon));
         }
 
-        void OnGUI()
+        internal void DrawOverlay()
         {
             if (!_enabled.Value || _fade <= 0f || !PaintEligible()) return;
             float alpha = _fade * (2f - _fade);   // ease-out quadratic — DOTween's default, the minimap's curve
@@ -384,8 +402,20 @@ namespace BotCensus
         static bool MenuCoveringHud()
         {
             var screens = EftScreenManager.Instance;
-            return screens == null || !screens.CheckCurrentScreen(EEftScreenType.BattleUI);
+            var current = screens?.CurrentBaseScreenController;
+            return current == null || current.ScreenType != EEftScreenType.BattleUI;
         }
+    }
+
+    public class CensusBehaviour : MonoBehaviour
+    {
+        public CensusBehaviour(IntPtr ptr) : base(ptr)
+        {
+        }
+
+        void Update() => BotCensusPlugin.Instance?.TickUpdate();
+
+        void OnGUI() => BotCensusPlugin.Instance?.DrawOverlay();
     }
 
     // A custom faction registers one role per rank. Splitting the tally at count time is what lets a boss

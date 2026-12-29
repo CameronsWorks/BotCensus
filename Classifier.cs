@@ -3,11 +3,14 @@ using EFT;
 
 namespace BotCensus
 {
-    // Maps vanilla WildSpawnType values (0-67) to a display bucket. Values a name-substring test
+    // Maps vanilla WildSpawnType values to a display bucket. Values a name-substring test
     // would get wrong or miss are pinned by number; the well-behaved boss*/follower* families fall
-    // through to the substring test. Verified against EFT's WildSpawnType enum.
+    // through to the substring test. Verified against EFT 1.3.5's WildSpawnType enum, which now
+    // runs through 85 and includes Black Division, Wedge and vsRF as vanilla roles.
     internal static class Classifier
     {
+        public const int VanillaCeiling = 85;
+
         static readonly Dictionary<int, Bucket> Pinned = new Dictionary<int, Bucket>
         {
             // scavs the keyword test misses (10 cursedAssault, 19 assaultGroup) and the
@@ -39,7 +42,57 @@ namespace BotCensus
             // non-combatant / special NPCs (test, gifter, spirits, peacemaker, skier).
             { 18, Bucket.Other }, { 25, Bucket.Other },
             { 48, Bucket.Other }, { 49, Bucket.Other }, { 50, Bucket.Other }, { 53, Bucket.Other },
+
+            // EFT 1.3.5 roles that used to sit above the old ceiling of 67.
+            { 68, Bucket.Pmc }, { 69, Bucket.Scav }, { 70, Bucket.Scav }, { 71, Bucket.Scav },
+            { 72, Bucket.Other }, { 73, Bucket.Scav }, { 74, Bucket.Other }, { 75, Bucket.Rogue },
+            { 76, Bucket.Boss }, { 77, Bucket.Boss }, { 78, Bucket.Guard }, { 79, Bucket.Pmc },
+            { 80, Bucket.Boss }, { 81, Bucket.Guard }, { 82, Bucket.Pmc }, { 83, Bucket.Infected },
+            { 84, Bucket.Boss }, { 85, Bucket.Guard },
         };
+
+        public static bool IsNamedFaction(WildSpawnType role)
+        {
+            return VanillaFaction(role) != null;
+        }
+
+        // Black Division, Wedge and vsRF/RUAF now ship as vanilla WildSpawnType values. Keep them
+        // on their own named lines the way custom-faction rows already worked.
+        public static string VanillaFaction(WildSpawnType role)
+        {
+            switch ((int)role)
+            {
+                case 68:
+                case 77:
+                case 78:
+                case 79:
+                case 82:
+                    return "Black Division";
+                case 69:
+                case 70:
+                case 73:
+                    return "RUAF";
+                case 76:
+                case 80:
+                case 81:
+                    return "Wedge";
+                default:
+                    return null;
+            }
+        }
+
+        public static string VanillaFaction(int role) => VanillaFaction((WildSpawnType)role);
+
+        public static bool IsVanillaEscort(WildSpawnType role)
+        {
+            int r = (int)role;
+            return r == 78 || r == 81;
+        }
+
+        public static bool VanillaFactionHasBoss(string faction)
+        {
+            return faction == "Black Division" || faction == "Wedge";
+        }
 
         public static Bucket Vanilla(WildSpawnType role)
         {
@@ -48,6 +101,7 @@ namespace BotCensus
             string name = role.ToString().ToLowerInvariant();
             if (name.Contains("boss")) return Bucket.Boss;
             if (name.Contains("follower")) return Bucket.Guard;
+            if (name.Contains("blackdiv")) return Bucket.Pmc;
             // "sectact" covers the 39 sectactPriestEvent typo in EFT's own enum.
             if (name.Contains("sectant") || name.Contains("sectact")) return Bucket.Cultist;
             return Bucket.Other;

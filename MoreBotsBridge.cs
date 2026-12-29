@@ -2,7 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
-using BepInEx.Bootstrap;
+using BepInEx.Unity.IL2CPP;
 using EFT;
 using UnityEngine;
 
@@ -16,7 +16,7 @@ namespace BotCensus
     {
         const string PluginId = "com.morebotsapi.tacticaltoaster";
 
-        // Absence is already handled by the Chainloader checks below. This covers the other case: MoreBots
+        // Absence is already handled by the plugin-loaded checks below. This covers the other case: MoreBots
         // present but shaped differently to what we bound, where reflection throws rather than answers.
         // One warning, then the bridge stays down and custom roles fall back to the name ranges.
         static bool _broken;
@@ -37,7 +37,7 @@ namespace BotCensus
         static void Resolve()
         {
             _resolved = true;
-            if (!Chainloader.PluginInfos.ContainsKey(PluginId)) return;
+            if (!PluginLoaded()) return;
 
             Type manager = FindType("MoreBotsAPI.Components.FactionManager");
             if (manager == null) return;
@@ -89,7 +89,7 @@ namespace BotCensus
         static void ResolveRegistry()
         {
             _registryResolved = true;
-            if (!Chainloader.PluginInfos.ContainsKey(PluginId)) return;
+            if (!PluginLoaded()) return;
 
             Type manager = FindType("MoreBotsAPI.CustomWildSpawnTypeManager");
             Type custom = FindType("MoreBotsAPI.CustomWildSpawnType");
@@ -238,9 +238,16 @@ namespace BotCensus
             // count. Our own names are also what the glyph table is keyed by. The registry stays as the
             // answer for factions nobody has written a range for.
             return _labels[role] = GetFaction((WildSpawnType)role)
+                                ?? Classifier.VanillaFaction(role)
                                 ?? Classifier.RangeFallback(role)
                                 ?? RegistryFaction(role)
                                 ?? "Custom";
+        }
+
+        static bool PluginLoaded()
+        {
+            try { return IL2CPPChainloader.Instance.Plugins.ContainsKey(PluginId); }
+            catch { return false; }
         }
 
         static string Prettify(string raw)

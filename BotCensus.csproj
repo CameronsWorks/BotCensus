@@ -1,88 +1,40 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net472</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <AssemblyName>BotCensus</AssemblyName>
     <RootNamespace>BotCensus</RootNamespace>
-    <Version>1.5.0</Version>
+    <Version>2.0.0</Version>
     <Nullable>disable</Nullable>
-    <DebugType>none</DebugType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DebugType>portable</DebugType>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-    <!-- Repo sits three levels under the SPT root; keeps HintPaths portable across installs. -->
-    <SptRoot>$(MSBuildProjectDirectory)\..\..\..</SptRoot>
-    <Managed>$(SptRoot)\EscapeFromTarkov_Data\Managed</Managed>
+    <SptRoot Condition="'$(SptRoot)' == '' AND '$(SPT_ROOT)' != ''">$(SPT_ROOT)</SptRoot>
   </PropertyGroup>
 
-  <!-- Lets `dotnet build` target net472 without a separate targeting pack installed. -->
-  <ItemGroup>
-    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
-  </ItemGroup>
-
-  <!-- Row glyphs travel inside the DLL, so the plugin stays a single file to drop in. RootNamespace plus
-       folder plus filename is the logical name Icons.cs asks for: BotCensus.Icons.<name>.png -->
   <ItemGroup>
     <EmbeddedResource Include="Icons\*.png" />
   </ItemGroup>
 
   <ItemGroup>
-    <Reference Include="BepInEx">
-      <HintPath>$(SptRoot)\BepInEx\core\BepInEx.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="Assembly-CSharp">
-      <HintPath>$(Managed)\Assembly-CSharp.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="UnityEngine">
-      <HintPath>$(Managed)\UnityEngine.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="UnityEngine.CoreModule">
-      <HintPath>$(Managed)\UnityEngine.CoreModule.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="UnityEngine.IMGUIModule">
-      <HintPath>$(Managed)\UnityEngine.IMGUIModule.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="UnityEngine.TextRenderingModule">
-      <HintPath>$(Managed)\UnityEngine.TextRenderingModule.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <!-- LoadImage is an extension on Texture2D declared here, not a member of it. -->
-    <Reference Include="UnityEngine.ImageConversionModule">
-      <HintPath>$(Managed)\UnityEngine.ImageConversionModule.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <!-- Input sits here on this Unity, not in CoreModule. -->
-    <Reference Include="UnityEngine.InputLegacyModule">
-      <HintPath>$(Managed)\UnityEngine.InputLegacyModule.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="Fika.Core">
+    <PackageReference Include="BepInEx.Unity.IL2CPP" Version="6.0.0-be.*" IncludeAssets="compile" PrivateAssets="all" />
+    <PackageReference Include="EscapeFromTushonka.GameLibs" Version="1.3.5.1-*" PrivateAssets="all" />
+    <PackageReference Include="SPTushonka.Modules" Version="5.0.*" IncludeAssets="compile" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="Fika.Core" Condition="'$(SptRoot)' != '' AND Exists('$(SptRoot)\BepInEx\plugins\Fika\Fika.Core.dll')">
       <HintPath>$(SptRoot)\BepInEx\plugins\Fika\Fika.Core.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <!-- Transitive deps the compiler needs to resolve FikaPlayer's type hierarchy. -->
-    <Reference Include="DissonanceVoip">
-      <HintPath>$(Managed)\DissonanceVoip.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="Comfort">
-      <HintPath>$(Managed)\Comfort.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="Comfort.Unity">
-      <HintPath>$(Managed)\Comfort.Unity.dll</HintPath>
       <Private>false</Private>
     </Reference>
   </ItemGroup>
 
-  <!-- Drop the built plugin straight into the game after each build. SkipDeploy builds without touching
-       the install, which is what you want while the shared loadout is live: without it, building to check
-       a change compiles silently puts that change into a session your friends are in. -->
-  <Target Name="DeployToGame" AfterTargets="Build" Condition="'$(SkipDeploy)' != 'true'">
+  <PropertyGroup>
+    <DefineConstants Condition="'$(SptRoot)' != '' AND Exists('$(SptRoot)\BepInEx\plugins\Fika\Fika.Core.dll')">$(DefineConstants);FIKA</DefineConstants>
+  </PropertyGroup>
+
+  <Target Name="DeployToGame" AfterTargets="Build" Condition="'$(SkipDeploy)' != 'true' AND '$(SptRoot)' != '' AND Exists('$(SptRoot)\BepInEx\plugins')">
     <MakeDir Directories="$(SptRoot)\BepInEx\plugins\BotCensus" />
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(SptRoot)\BepInEx\plugins\BotCensus" />
   </Target>

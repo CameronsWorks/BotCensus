@@ -1,13 +1,15 @@
 # Bot Census
 
-An in-raid overlay that tallies the AI you're sharing the map with, custom factions included. RUAF,
-UNTAR, Black Division and friends register above the vanilla bot range, and Bot Census reads them off
-MoreBotsAPI's live registry so each lands on its own line.
+An in-raid overlay that tallies the AI you're sharing the map with, custom factions included. Black
+Division, Wedge and vsRF/RUAF now ship as vanilla `WildSpawnType` values on EFT 1.3.5, and Bot Census
+puts each of those on its own named line. Factions that still come from MoreBotsAPI register above the
+vanilla ceiling of 85, and the panel reads them off MoreBotsAPI's live registry.
 
 ## What it counts
 
-- **Custom factions** (via MoreBotsAPI): RUAF, Remnant, UNTAR, Black Division, each on its own line.
-  They spawn as `WildSpawnType` values above the vanilla ceiling of 67. Bot Census pulls names from
+- **Named factions**: Black Division, Wedge and RUAF now spawn as vanilla roles on EFT 1.3.5, and still
+  get their own lines. Custom factions from MoreBotsAPI (Remnant, UNTAR, Blackout and anything added
+  later) spawn as `WildSpawnType` values above the vanilla ceiling of 85. Bot Census pulls names from
   MoreBotsAPI's live registry by reflection rather than hardcoding a list, which means factions added
   after this was written show up too; with MoreBotsAPI absent it falls back to the known ID ranges.
 - **Custom bosses, split from their escort.** A faction that fields a boss gets him on his own line with
@@ -18,10 +20,10 @@ MoreBotsAPI's live registry so each lands on its own line.
 - **The Goons.** Knight, Big Pipe and Birdeye get their own line, so you know the trio is on the map.
 - **The BTR gunner**, on its own line.
 - **AI PMCs**, separated from the scav side by faction (USEC / BEAR).
-- **Raiders and Rogues** on separate lines by default. Fold them into one row from F12 if you'd rather
+- **Raiders and Rogues** on separate lines by default. Fold them into one row from F1 if you'd rather
   keep the panel short.
 - **Bosses and their guards** on separate lines too, so you can tell whether the boss himself is still up
-  or only his guards are left. Merge them from F12 as well.
+  or only his guards are left. Merge them from F1 as well.
 - **Scavs, bosses, cultists and the infected event**, with the vanilla sorting oddities put right:
   `crazyAssaultEvent` reads as a Scav instead of a boss, and `cursedAssault`,
   `assaultGroup` and the misspelled `sectactPriestEvent` all land where they should. Anything genuinely
@@ -30,7 +32,7 @@ MoreBotsAPI's live registry so each lands on its own line.
   tally rather than the lines above it, so rows you've merged or hidden still make the total.
 
 Every line carries a glyph, drawn in that row's colour — a scav in his balaclava, the BTR on its eight
-wheels, the cultists' own sigil, and Black Division under the scorpion. Turn them off from F12 if you want
+wheels, the cultists' own sigil, and Black Division under the scorpion. Turn them off from F1 if you want
 the panel narrower.
 
 The panel re-scans every few seconds, so patrols that spawn well into a raid (a RUAF push, a Black
@@ -39,7 +41,7 @@ screen, so it settles alongside the rest of the HUD instead of popping over it.
 
 ## Install
 
-Put the `BotCensus` folder in `BepInEx/plugins` and launch. Nothing to configure to get going.
+Put the `BotCensus` folder in `BepInEx/plugins` and launch. Made for SPT 5.0. Nothing to configure to get going.
 **MoreBotsAPI** (custom-faction names) and **Fika** (co-op) are optional; each is used automatically
 when it's installed and ignored when it isn't.
 
@@ -50,7 +52,7 @@ log and carries on with what it can still read: custom factions fall back to the
 
 ## Settings
 
-In-game **F12**, or `BepInEx/config/com.sipto.botcensus.cfg`:
+In-game **F1**, or `BepInEx/config/com.sipto.botcensus.cfg`:
 
 | Setting | Default | Notes |
 |---|---|---|
@@ -92,6 +94,11 @@ It draws in the top-right. If you've already got a counter living there, run one
 
 ## Build
 
-`dotnet build -c Release`, with the .NET SDK 8+ installed. Path resolution keys off `SptRoot` in the
-csproj; by default it walks three folders up to the SPT install, so override that if your checkout lives
-elsewhere. The build drops `BotCensus.dll` into `BepInEx/plugins/BotCensus`.
+`dotnet build -c Release`, with the .NET 10 SDK installed. Pass `-p:SptRoot="C:\path\to\SPT"` or set
+the `SPT_ROOT` environment variable if you want the build to copy `BotCensus.dll` into
+`BepInEx/plugins/BotCensus`. Co-op counting is compiled in only when `Fika.Core.dll` is present under
+that install's `BepInEx/plugins/Fika`; without it the plugin still loads and counts locally.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
